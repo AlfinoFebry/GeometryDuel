@@ -26,7 +26,7 @@ Each round starts full. The last shot starts the reload. Watch the ammo marks be
 
 ## Start
 
-Use Node.js 22 or newer. From the project directory, run the following in PowerShell.
+Use Node.js 24 LTS or newer (minimum 22.13 for [built-in SQLite](https://nodejs.org/api/sqlite.html)). From the project directory, run the following in PowerShell.
 
 ```powershell
 npm.cmd ci
@@ -44,6 +44,14 @@ Open [Ink Duel](http://127.0.0.1:4173). On macOS and Linux use `npm` in place of
 Run `docker compose up -d --build --wait` and open [the containerized game](http://127.0.0.1:4174). Run `node deploy/check.mjs http://127.0.0.1:4174` after installing the local Node dependencies to check the site and WebSocket. Stop the game with `docker compose down`.
 
 For public multiplayer, follow the [Ubuntu deployment guide](DEPLOY.md). It uses the existing host Nginx and a separate HTTPS site for `inkduel.alfino.dev`.
+
+## Server stats
+
+Set a unique `STATS_PASSWORD` in the project’s ignored `.env` file. Docker Compose reads it when creating the game container. For local development without Docker use `node --env-file=.env server.js`. Open `/stats` on the same host as the game. A blank password disables access. See the [VPS instructions](DEPLOY.md#private-server-stats).
+
+The page refreshes every ten seconds. The server counts one visitor per browser profile with the game open. Active players include matchmaking, drawing and combat, including CPU practice. The dashboard itself and server health checks are excluded. Tabs share a random browser ID when storage is available. Clearing storage or switching devices creates a new ID. These figures are estimates, since browsers report their own presence.
+
+Daily totals change at midnight in Jakarta. Match counts cover multiplayer rooms from pairing through the final result, including drawing time. A disconnect before completion counts once per room. Abrupt server stops can interrupt matches without recording a result. SQLite stores daily totals and a hash of each visitor ID with its latest visit and play dates. The statistics database does not store names, IP addresses, passwords or drawings.
 
 ## Try the drawing system
 

@@ -8,7 +8,9 @@ RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit \
     && npm cache clean --force
 
 COPY server.js ./
+COPY stats/ stats/
 COPY public/ public/
+RUN mkdir /data && chown node:node /data
 
 USER node
 EXPOSE 4173

@@ -7,3 +7,4 @@ test-results/
 .env.*
 !.env.example
 ink-duel.tar.gz
+*.sqlite*

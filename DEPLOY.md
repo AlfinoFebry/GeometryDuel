@@ -97,12 +97,35 @@ The check loads the game over HTTPS and pings `wss://inkduel.alfino.dev/match` w
 
 Open [Ink Duel](https://inkduel.alfino.dev) on two devices. Choose **Find match** on both. Choose **Wait for a player** on the first if needed to avoid CPU fallback. Confirm that both players reach the drawing screen and see the same fight. Also open your other site and check it still works.
 
+## Private server stats
+
+For the existing Git checkout on Ubuntu, update between matches. The container will restart. The site’s existing Nginx proxy already covers the new paths.
+
+```bash
+cd /opt/GeometryDuel
+git pull --ff-only origin main
+touch .env
+chmod 600 .env
+nano .env
+```
+
+Add a single line `STATS_PASSWORD=your-unique-password`, replacing the example with a long random value. You can generate one on the VPS with `openssl rand -hex 24`. Preserve other settings in the file. Keep this file private. Only sign in over HTTPS on the public server.
+
+```bash
+docker compose up -d --build --wait
+curl -fsS https://inkduel.alfino.dev/healthz
+```
+
+Visit [the stats dashboard](https://inkduel.alfino.dev/stats). Only the password is required. Blank or missing passwords disable the dashboard. Changing the password requires running Compose up again. Server restarts end all login sessions. Each session expires in eight hours and ten failed logins within one minute trigger a shared cooldown.
+
+Stats start with this build. The database is stored in the [Docker volume](https://docs.docker.com/engine/storage/volumes/) `ink-duel_stats` at `/data/ink-duel.sqlite` inside the container. Rebuilding with the same Compose project preserves it. Avoid `docker compose down -v`, which removes that volume. Back up the volume before moving the game to another VPS.
+
 ## Update or stop
 
 Matches live in memory. Update between games because replacing the container disconnects players. For a new build, run these in PowerShell from the project root with the same `$server` value as above.
 
 ```powershell
-tar.exe -czf ink-duel.tar.gz Dockerfile .dockerignore .env.example compose.yaml package.json package-lock.json server.js public deploy DEPLOY.md
+tar.exe -czf ink-duel.tar.gz Dockerfile .dockerignore .env.example compose.yaml package.json package-lock.json server.js public stats deploy DEPLOY.md
 scp .\ink-duel.tar.gz "${server}:~/ink-duel.tar.gz"
 ssh $server
 ```

@@ -10,7 +10,7 @@
     "test:browser": "node tests/browser.js"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13"
   },
   "dependencies": {
     "@fontsource-variable/caveat": "^5.3.1",

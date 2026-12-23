@@ -5,6 +5,11 @@ services:
     build: .
     init: true
     restart: unless-stopped
+    environment:
+      STATS_PASSWORD: "${STATS_PASSWORD:-}"
+      STATS_FILE: /data/ink-duel.sqlite
+    volumes:
+      - stats:/data
     ports:
       - "127.0.0.1:${INK_DUEL_PORT:-4174}:4173"
     read_only: true
@@ -17,3 +22,6 @@ services:
       options:
         max-size: "10m"
         max-file: "3"
+
+volumes:
+  stats:

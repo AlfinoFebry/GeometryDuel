@@ -4,6 +4,8 @@ import {fileURLToPath} from 'node:url'
 import {WebSocketServer,WebSocket} from 'ws'
 import {cleanDrawing,rig,template} from './public/ink.js'
 import {tick,step,createFight} from './public/combat.js'
+import {metrics} from './stats/metrics.js'
+import {statsRoutes} from './stats/routes.js'
 
 const files={
   '/fonts/anton.woff2':'@fontsource/anton/files/anton-latin-400-normal.woff2',
@@ -40,8 +42,18 @@ const send=(ws,data)=>{
   if(ws.readyState===WebSocket.OPEN) ws.send(JSON.stringify(data))
 }
 
-export function duelServer({drawTime=90,bonusTime=45}={}) {
-  const server=createServer(serve)
+export function duelServer({drawTime=90,bonusTime=45,statsFile=':memory:',password=process.env.STATS_PASSWORD,now=Date.now}={}) {
+  const counts=metrics(statsFile,now)
+  const report=statsRoutes(password,counts,()=>counts.snapshot(rooms,waiting),now)
+  const server=createServer((req,res)=>{
+    const path=req.url.split('?')[0]
+    if(path==='/presence'||path==='/stats'||path.startsWith('/stats/')) {
+      report(req,res,path).catch(()=>{
+        if(!res.headersSent) res.writeHead(500)
+        res.end()
+      })
+    } else serve(req,res)
+  })
   const wss=new WebSocketServer({server,path:'/match',maxPayload:96*1024})
   let waiting=null
   const rooms=new Set()
@@ -67,11 +79,13 @@ export function duelServer({drawTime=90,bonusTime=45}={}) {
     room.sockets.forEach(ws=>send(ws,{type:'play',drawings:room.base,state:room.state}))
   }
   function drop(ws) {
+    counts.leave(ws)
     if(waiting===ws) waiting=null
     const room=ws.room
     if(!room) return
-    rooms.delete(room)
+    if(rooms.delete(room)) counts.match('abandoned')
     for(const peer of room.sockets) {
+      counts.leave(peer)
       peer.room=null
       if(peer!==ws && room.phase!=='done') send(peer,{type:'left'})
     }
@@ -89,6 +103,7 @@ export function duelServer({drawTime=90,bonusTime=45}={}) {
       try{msg=JSON.parse(raw.toString())}catch{return}
       if(!msg || typeof msg.type!=='string') return
       if(msg.type==='join' && !ws.room && waiting!==ws) {
+        counts.join(ws,msg.visitor)
         ws.name=String(msg.name||'').replace(/[\x00-\x1f]/g,'').trim().slice(0,16)||'Player'
         if(!waiting || waiting.readyState!==WebSocket.OPEN) {
           waiting=ws
@@ -101,6 +116,7 @@ export function duelServer({drawTime=90,bonusTime=45}={}) {
           waiting.index=0
           waiting=null
           rooms.add(room)
+          counts.match('started')
           draw(room,false)
         }
         return
@@ -146,23 +162,30 @@ export function duelServer({drawTime=90,bonusTime=45}={}) {
         if(s.phase==='done') {
           room.phase='done'
           rooms.delete(room)
+          room.sockets.forEach(ws=>counts.leave(ws))
+          counts.match('completed')
         }
       }
     }
   },8)
   const ping=setInterval(()=>{
+    counts.refresh()
     for(const ws of wss.clients) {
       if(!ws.alive) ws.terminate()
       else {ws.alive=false;ws.ping()}
     }
   },15000)
-  server.on('close',()=>{clearInterval(timer);clearInterval(ping);wss.close()})
+  server.on('close',()=>{
+    clearInterval(timer)
+    clearInterval(ping)
+    wss.close(()=>counts.close())
+  })
   return server
 }
 
 if(fileURLToPath(import.meta.url)===process.argv[1]) {
   const port=Number(process.env.PORT||4173)
   const host=process.env.HOST||'127.0.0.1'
-  duelServer().listen(port,host,()=>console.log('Ink Duel • http://'+host+':'+port))
+  duelServer({statsFile:process.env.STATS_FILE||'ink-duel.sqlite'}).listen(port,host,()=>console.log('Ink Duel • http://'+host+':'+port))
 }
 

@@ -4,12 +4,14 @@ import {dualExample,gearExamples} from '../public/ink.js'
 import {patch} from '../public/patch.js'
 import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
+import {randomBytes} from 'node:crypto'
 import assert from 'node:assert/strict'
 
 const cached=homedir()+'/AppData/Local/ms-playwright/chromium_headless_shell-1243/chrome-headless-shell-win64/chrome-headless-shell.exe'
 const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_PATH||
   (!existsSync(chromium.executablePath())&&existsSync(cached)?cached:undefined)})
-const server=duelServer()
+const password=randomBytes(24).toString('hex')
+const server=duelServer({password})
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 const base='http://127.0.0.1:'+server.address().port
 const errors=[]
@@ -37,6 +39,43 @@ async function stroke(page,pts) {
   await page.mouse.down()
   for(const p of pts.slice(1)) await page.mouse.move(...to(p))
   await page.mouse.up()
+}
+async function stats(){
+  const page=await browser.newPage({viewport:{width:1280,height:880}})
+  page.setDefaultTimeout(6500)
+  page.on('response',r=>{if(r.status()>=400) console.error(r.url(),r.status())})
+  page.on('pageerror',e=>errors.push(e))
+  await page.goto(base+'/stats')
+  await page.evaluate(()=>document.fonts.ready)
+  await snap(page,'stats-login')
+  await page.fill('#password',password)
+  await page.click('button')
+  await page.waitForSelector('#report')
+  assert.equal(await page.textContent('#online'),'0')
+  const player=await open()
+  await Promise.all([
+    player.waitForResponse(r=>r.url()===base+'/presence'),
+    player.click('#solo')
+  ])
+  await page.reload()
+  await page.waitForSelector('#report')
+  assert.equal(await page.textContent('#active'),'1')
+  assert.equal(await page.textContent('#online'),'1')
+  assert.equal(await page.textContent('#players'),'1')
+  assert.equal(await page.textContent('#visitors'),'1')
+  assert.equal(await page.textContent('#matches'),'0')
+  await page.selectOption('#range','30')
+  await page.evaluate(()=>document.fonts.ready)
+  await snap(page,'stats-desktop')
+  await page.setViewportSize({width:390,height:844})
+  await snap(page,'stats-phone')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+  await page.click('button')
+  await page.waitForSelector('#password')
+  assert.equal((await page.request.get(base+'/stats/data')).status(),401)
+  await player.close()
+  await page.close()
+  console.log('Stats login, visitor, practice, mobile layout and logout passed')
 }
 async function onboarding(){
   for(const touch of [false,true]) {
@@ -362,7 +401,7 @@ async function fallback(){
   console.log('Automatic CPU fallback, full 2-0 practice match and replay passed')
 }
 try{
-  const tests={onboarding,desktop,mobile,weapons,multiplayer,fullDuel,fallback}
+  const tests={stats,onboarding,desktop,mobile,weapons,multiplayer,fullDuel,fallback}
   for(const test of (process.argv.length>2?process.argv.slice(2):Object.keys(tests)))await tests[test]()
   assert.deepEqual(errors,[])
 }finally{

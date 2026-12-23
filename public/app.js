@@ -6,6 +6,7 @@ import {Board} from './board.js'
 import * as sound from './sound.js'
 import {readSetting,saveSetting} from './storage.js'
 import {patch} from './patch.js'
+import {visitor,notifyPresence} from './presence.js'
 
 prepareUI()
 const arena=new Arena($('arena'))
@@ -31,6 +32,7 @@ function screen(id) {
   modal.close()
   $('toast').hidden=true
   scene=id
+  notifyPresence(!online && (id==='studio'||id==='fight'))
   document.querySelectorAll('.screen').forEach(s=>s.hidden=s.id!==scene)
   $('utilities').hidden=scene==='studio'||scene==='fight'
   $(scene).scrollTop=0
@@ -209,7 +211,7 @@ function search() {
   $('waitMore').textContent='Wait for a player'
   $('searchInfo').textContent='Looking for another player…'
   socket=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/match')
-  socket.onopen=()=>send({type:'join',name})
+  socket.onopen=()=>send({type:'join',name,visitor})
   socket.onmessage=event=>{
     const msg=JSON.parse(event.data)
     if(msg.type==='draw') {
