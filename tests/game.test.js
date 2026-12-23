@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sample,circle,rig,template,rival,cleanDrawing,dist,weapons,gearExamples} from '../public/ink.js'
+import {sample,circle,rig,template,rival,cleanDrawing,dist,weapons,gearExamples,dualExample} from '../public/ink.js'
 import {deform,skeleton,gearPoint} from '../public/motion.js'
 import {createFight,keys,tick,reach} from '../public/combat.js'
 
@@ -163,6 +163,90 @@ test('each item launches a valid animated attack, with range and projectiles',()
     }
     assert.ok(s.players[1].hp<120,gearName)
     assert.equal(s.events.some(e=>e.kind==='fire'),['Bow','Pistol'].includes(gearName))
+  }
+})
+
+test('projectiles cost ammo on release, with independent automatic reloads and reduced damage',()=>{
+  for(const [name,capacity,damage,seconds] of [['Bow',3,9,3.5],['Pistol',4,6,3]]) {
+    const s=fight(equipped(name),equipped(name),360)
+    const [a,b]=s.players
+    run(s,4,keys.heavy)
+    assert.equal(a.ammo,capacity)
+    a.attack=null // interrupted before release
+    for(let t=0;t<300 && !a.reload;t++) tick(s,[keys.heavy,0])
+    assert.equal(a.ammo,0)
+    assert.equal(a.reload,seconds)
+    assert.equal(b.ammo,capacity)
+    const count=()=>s.events.filter(e=>e.kind==='fire').length
+    assert.equal(count(),capacity)
+    let ticks=0
+    while(a.reload && ticks<300) {
+      if(s.freeze<=0) ticks++
+      tick(s,[keys.heavy,0])
+    }
+    assert.equal(ticks,seconds*60)
+    assert.equal(count(),capacity)
+    assert.equal(a.ammo,capacity)
+    assert.equal(b.hp,120-damage*capacity)
+    run(s,30,keys.heavy)
+    assert.equal(a.ammo,capacity-1)
+    assert.equal(count(),capacity+1)
+  }
+})
+
+test('an empty ranged weapon leaves movement, punches and guard available',()=>{
+  const s=fight(equipped('Bow'),healthy,300)
+  const p=s.players[0]
+  p.ammo=0;p.reload=3
+  run(s,7,keys.heavy|keys.right)
+  assert.ok(p.x> -150 && !p.attack)
+  tick(s,[keys.guard,0])
+  assert.ok(p.guard)
+  tick(s,[keys.punch|keys.heavy,0])
+  assert.equal(p.attack.name,'jab')
+  s.players[1].hp=0
+  run(s,160)
+  assert.equal(s.round,2)
+  assert.equal(s.players[0].ammo,3)
+  assert.equal(s.players[0].reload,0)
+})
+
+test('dual blades need opposite hands, respect later gear and work on the bonus drawing',()=>{
+  const [right,left]=dualExample
+  const pair=rig([...body,...draw(right,left)])
+  assert.equal(pair.stats.weapon,'Dual swords')
+  assert.equal(pair.active.hand,'arm')
+  assert.equal(pair.offhand.hand,'backArm')
+  assert.equal(rig([...body,...draw(left,right)]).stats.weapon,'Dual swords')
+  assert.equal(rig([...body,...draw(right,right)]).stats.weapon,'Greatsword')
+  const cross=[[400,217],[400,196],[380,196],[420,196],[400,196],[400,85]]
+  assert.equal(rig([...body,...draw(cross,left)]).stats.weapon,'Dual swords')
+  const bonus=cleanDrawing([{points:left}],3,true)
+  assert.equal(rig([...body,...draw(right),...bonus,...gear('Armor')]).stats.weapon,'Dual swords')
+  assert.equal(rig([...body,...draw(right,left),...gear('Bow')]).stats.weapon,'Bow')
+  const s=fight(pair.stats)
+  run(s,1,keys.heavy)
+  const tips=[]
+  for(let i=0;i<35;i++) {
+    const bones=skeleton(s.players[0],pair,s.elapsed)
+    for(const g of [pair.active,pair.offhand]) {
+      assert.ok(dist(gearPoint(g,bones,pair,0),bones[g.hand][2])<2)
+    }
+    tips.push([pair.active,pair.offhand].map(g=>gearPoint(g,bones,pair,g.tip)[1]))
+    tick(s,[0,0])
+  }
+  assert.ok(tips.some(([a,b])=>a<b-100) && tips.some(([a,b])=>b<a-100))
+  assert.equal(s.events.filter(e=>e.kind==='hit').length,1)
+})
+
+test('scythe supports an open or separate hooked blade, including mirrored strokes',()=>{
+  const shaft=[[400,217],[400,80]], blade=[[400,80],[445,80],[485,95],[516,135]]
+  for(const paths of [[shaft,blade],[[...shaft,...blade]],[blade,shaft]]) {
+    for(const mirror of [true,false]) {
+      const model=rig([...body,...draw(...paths.map(path=>path.map(([x,y])=>[mirror?600-x:x,y]).reverse()))])
+      assert.equal(model.stats.weapon,'Scythe')
+      assert.equal(model.gear.length,1)
+    }
   }
 })
 

@@ -3,6 +3,10 @@ import {clamp} from './ink.js'
 export const keys = {left:1,right:2,jump:4,punch:8,heavy:16,guard:32,dash:64}
 export const step = 1/60
 export const edge = 485
+export const ranged = {
+  Pistol:{capacity:4,reload:3,damage:6},
+  Bow:{capacity:3,reload:3.5,damage:9}
+}
 const moves = {
   // wind-up, active time, recovery, range, damage, impulse, projectile speed
   jab:       [.105,.09,.14,161, 6,180],
@@ -13,8 +17,10 @@ const moves = {
   Club:      [.24, .14,.32,168,16,630],
   Spear:     [.195,.12,.32,181,13,470],
   Greatsword:[.32, .16,.38,184,22,730],
-  Bow:       [.36, .08,.42,  0,13,380,870],
-  Pistol:    [.17, .07,.48,  0,9,240,1550],
+  Scythe:    [.30, .16,.37,183,19,660],
+  'Dual swords':[.20,.13,.31,164,15,480],
+  Bow:       [.36, .08,.42,  0,ranged.Bow.damage,380,870],
+  Pistol:    [.17, .07,.48,  0,ranged.Pistol.damage,240,1550],
   Shield:    [.16, .18,.29,188,12,600]
 }
 
@@ -25,6 +31,7 @@ export function reach(stats) {
 
 function spawn(stats,i) {
   return {x:i?255:-255,y:0,dx:0,dy:0,face:i?-1:1,speed:0,walk:0,hp:stats.hp,stats,
+    ammo:ranged[stats.weapon]?.capacity,reload:0,
     attack:null,stun:0,block:0,guard:false,poise:100,dash:0,cooldown:0,chain:0,
     chainTime:0,combo:0,comboTime:0,down:0,prev:0,buffer:0,bufferTime:0,parry:0}
 }
@@ -90,6 +97,13 @@ function updatePlayer(s,p,i,mask,dt) {
   p.prev=mask
   const dir=Number(!!(mask&keys.right))-Number(!!(mask&keys.left))
   const opponent=s.players[1-i]
+  if(p.reload>0) {
+    p.reload=Math.max(0,p.reload-dt)
+    if(p.reload<1e-8) {
+      p.reload=0
+      p.ammo=ranged[p.stats.weapon].capacity
+    }
+  }
   for (const k of ['stun','cooldown','chainTime','comboTime','block','dash','bufferTime','parry']) {
     p[k]=Math.max(0,p[k]-dt)
   }
@@ -119,9 +133,12 @@ function updatePlayer(s,p,i,mask,dt) {
     } else if((p.buffer&keys.jump)&&p.y===0) {
       p.dy=-805;p.buffer=0
       event(s,'jump',{i,x:p.x})
-    } else if(cmd&(keys.punch|keys.heavy)) {
-      attack(s,p,i,!!(cmd&keys.heavy))
-      p.speed=0
+    } else {
+      const heavy=!!(cmd&keys.heavy) && (p.y<0 || p.ammo!==0)
+      if(heavy || cmd&keys.punch) {
+        attack(s,p,i,heavy)
+        p.speed=0
+      }
     }
   }
   // Let an advancing punch carry the fighter into range. Heavy windups
@@ -155,6 +172,8 @@ function resolveAttack(s,i) {
   if(!a || a.hit || a.t<a.wind || a.t>a.wind+a.active) return
   if(a.projectile) {
     a.hit=true
+    // Spend on release so a hit that cancels the wind-up costs no ammo.
+    if(--p.ammo===0) p.reload=ranged[a.name].reload
     s.shots.push({owner:i,x:p.x+p.face*80,y:p.y-145,v:p.face*a.projectile,
       name:a.name,kb:a.kb,damage:a.damage})
     event(s,'fire',{i,x:p.x+p.face*105,y:p.y-143,name:a.name})
@@ -245,7 +264,7 @@ export function bot() {
     if(p.block>0 && !p.stun && difficulty>0) counter=.25
     if(counter>0) {
       counter-=step
-      return action=d<149?keys.punch|forward:keys.heavy|forward
+      return action=d<149||p.reload?keys.punch|forward:keys.heavy|forward
     }
     if((think-=step)>0) return action
     const r=Math.random()
@@ -258,7 +277,9 @@ export function bot() {
       think=.18
       return action=keys.guard
     }
-    if(d>reach(p.stats)*.94) {
+    if(p.reload) {
+      action=d>150?forward:keys.punch|forward
+    } else if(d>reach(p.stats)*.94) {
       action=r<.08?keys.jump|forward:r>.92?keys.dash|forward:forward
     } else if(atk && !atk.hit && d<atk.range+25 && r<skill) {
       action=(difficulty===2||r<.4)?keys.guard:back

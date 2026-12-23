@@ -4,6 +4,20 @@ A playable browser experiment in bringing a six-stroke sketch to life. Plain Jav
 
 [Watch a 17-second gameplay clip](demo/ink-duel.webm) from a CPU fight. The video is silent. The game has synthesized sound effects.
 
+## Weapon moves
+
+[Watch the scythe and dual swords in motion](demo/blades.webm), including a slow-motion replay. Try them with **Use example** and **Preview moves**, then press **K** or **Power** in a fight.
+
+- **Scythe** — Start at a hand, draw a long shaft, then curve a broad blade out and down. The overhead sweep does 19 damage. You can also draw the shaft and hook separately.
+- **Dual swords** — Draw a pointed blade with a grip at each hand. The strokes stay attached to separate hands. The crossing slash lands once for 15 damage. If recognition misses, set each blade to **Greatsword** in **Edit stroke**. Two blades by the same hand do not count as a pair.
+
+| Ranged weapon | Ammo per refill | Damage per hit | Automatic reload |
+| --- | ---: | ---: | ---: |
+| Pistol | 4 | 6 | 3 seconds |
+| Bow | 3 | 9 | 3.5 seconds |
+
+Each round starts full. The last shot starts the reload. Watch the ammo marks below each fighter's health bar. Movement, punches and defense remain available during reload after the shot's recovery.
+
 ## Start
 
 Use Node.js 22 or newer. From the project directory, run the following in PowerShell.
@@ -72,7 +86,7 @@ npx.cmd playwright install chromium
 npm.cmd run test:browser
 ```
 
-The recognition tests include 360 procedurally varied stick figures and 840 variations of the seven guide items. These are regression cases derived from the same examples used to tune the geometry rules. Accuracy on real players' drawings is still an open question.
+The recognition tests include 360 procedurally varied stick figures and 960 variations of the eight single-stroke guide items. Separate tests check paired swords. These are regression cases derived from the same examples used to tune the geometry rules. Accuracy on real players' drawings is still an open question.
 
 The browser checks use a separate local test server. They cover pointer and touch drawing, undo, preview, private matching, synchronized combat, a complete 2–1 match, disconnection and a 2–0 replay flow against the CPU. Screenshots go under `.test-output/`. Set `BROWSER_PATH` to an existing Chromium executable to use it instead of installing one.
 

@@ -1,6 +1,6 @@
 import {prepareUI,icon,$,toast,keysHtml,hud,updateHud} from './ui.js'
-import {rig,rival,cleanDrawing,hpBase,gearExamples} from './ink.js'
-import {keys,bot,createFight,tick,step} from './combat.js'
+import {rig,rival,cleanDrawing,hpBase,gearExamples,dualExample} from './ink.js'
+import {keys,bot,createFight,tick,step,ranged} from './combat.js'
 import {Arena} from './arena.js'
 import {Board} from './board.js'
 import * as sound from './sound.js'
@@ -118,18 +118,24 @@ const help=()=>dialog('How to play',
   '<p>Draw gear near a hand. A straight line becomes a club. Use <b>Edit stroke</b> to fix a guess or choose a weapon. The newest offensive weapon powers your heavy attack.</p>'+
   '<h3>Fight to two wins</h3><div class="bindings">'+keysHtml+'</div>'+
   '<p>Power uses a weapon or a kick. Hold Guard to block, or tap just before a melee hit to parry it. Release to refill the thin guard bar.</p>'+
+  '<p>Pistols and bows reload automatically when empty. Watch the marks below your HP. You can still move, punch and guard while reloading.</p>'+
   '<p>At <b>1–1</b>, add three strokes. Armor adds 12 HP. A shield strengthens your guard. Win by knockout or by health percentage at the bell. A tie sends the fight into sudden death.</p>'+
   '<button class="brush" id="gotIt">Got it</button>',()=>$('gotIt').onclick=()=>modal.close())
 $('help').onclick=$('studioHelp').onclick=help
 $('equipmentHelp').onclick=()=>{
-  const gearList=gearExamples.map(([label,description,points])=>{
+  const examples=gearExamples.map(([label,description,points])=>[label,description,[points]])
+  examples.splice(3,0,['Dual swords','Draw a Greatsword at each hand. Power crosses both blades in one cut.',dualExample])
+  const gearList=examples.map(([label,description,paths])=>{
+    const points=paths.flat()
+    const supply=ranged[label]
+    if(supply) description+=' '+supply.capacity+' shots, '+supply.damage+' damage each. Reloads in '+supply.reload+'s.'
     const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
     const box=[Math.min(...xs)-8,Math.min(...ys)-8,Math.max(...xs)-Math.min(...xs)+16,
       Math.max(...ys)-Math.min(...ys)+16]
     return '<div class="gearExample"><svg viewBox="'+box.join(' ')+'" aria-hidden="true">'+
-      '<polyline points="'+points.join(' ')+'"/></svg><div><b>'+label+'</b><br>'+description+'</div></div>'
+      paths.map(path=>'<polyline points="'+path.join(' ')+'"/>').join('')+'</svg><div><b>'+label+'</b><br>'+description+'</div></div>'
   })
-  dialog('Gear guide','<p>Draw near a hand or over the chest. Each example costs one stroke. To correct a guess, use <b>Edit stroke</b> below your stats.</p>'+
+  dialog('Gear guide','<p>Draw near a hand or over the chest. Dual swords take two strokes. The rest take one. Use <b>Edit stroke</b> to fix a guess.</p>'+
     gearList.join('')+'<p>Power uses the last offensive item you drew. A shield or armor works alongside it.</p>'+
     '<button class="brush" id="gearDone">Keep drawing</button>',()=>$('gearDone').onclick=()=>modal.close())
 }
@@ -321,7 +327,8 @@ function paintFight(t,dt) {
       if(fight.phase==='done') return result()
     }
   }
-  const line=[fight.round,Math.ceil(fight.time),...fight.wins,...fight.players.flatMap(p=>[p.hp,Math.round(p.poise)])].join(',')
+  const line=[fight.round,Math.ceil(fight.time),...fight.wins,...fight.players.flatMap(p=>
+    [p.hp,Math.round(p.poise),p.ammo,Math.ceil(p.reload*10)])].join(',')
   if(lastHud!==line){updateHud(fight);lastHud=line}
   let render=fight
   if(online && previousSnapshot?.round===fight.round && !fight.freeze) {

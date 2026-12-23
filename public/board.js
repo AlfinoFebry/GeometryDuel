@@ -222,7 +222,8 @@ export class Board {
     }
     c.setTransform(2,0,0,2,0,0)
     c.clearRect(0,0,W,H)
-    const scale=1.22
+    const blades=this.model.offhand||this.model.stats.weapon==='Scythe'
+    const scale=blades?Math.min(1.1,355/(228+this.model.stats.extent)):1.22
     fighter(c,s.players[0],this.model,this.me,s.elapsed,(x,y,z)=>[235+(x+340)*scale,382+y*scale+z*.09],
       scale,1,null,this.trail)
   }

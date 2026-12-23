@@ -1,3 +1,5 @@
+import {ranged} from './combat.js'
+
 const icons={
   swords:'M3 3l4 1 12 12-3 3L4 7z M14 20l6-6 M17.5 17.5l4 4 M14 7l3-3 4-1-1 4-3 3 M7 14l-3 3 3 3 3-3 M3 14l7 7 M3 21l3.5-3.5',
   pencil:'M3 21l5-1L21 7q2-2 0-4t-4 0L4 16z M14 6l4 4 M4 16l4 4',
@@ -82,6 +84,10 @@ export function hud(names,me) {
     const el=$('hud'+i)
     el.innerHTML='<div class="title"><span></span><div class="medals"><i></i><i></i></div></div><div class="bar"><div></div></div><div class="subHud"><span></span><div class="poise"><div></div></div></div>'
     el.querySelector('span').textContent=names[i]+(i===me?' • You':'')
+    const ammo=document.createElement('div')
+    ammo.className='ammo'
+    ammo.hidden=true
+    el.append(ammo)
   }
 }
 
@@ -94,6 +100,20 @@ export function updateHud(state) {
     el.querySelector('.poise div').style.width=p.poise+'%'
     el.querySelectorAll('.medals i').forEach((e,j)=>e.classList.toggle('won',state.wins[i]>j))
     el.querySelector('.subHud span').textContent=p.hp+' HP · '+p.stats.weapon
+    const supply=ranged[p.stats.weapon], ammo=el.querySelector('.ammo')
+    ammo.hidden=!supply
+    if(supply) {
+      const {capacity,reload}=supply
+      const count=p.ammo??capacity
+      const text=p.reload?'Reload '+(Math.ceil(p.reload*10)/10).toFixed(1)+'s':count+' / '+capacity
+      if(ammo.dataset.label!==text) {
+        ammo.dataset.label=text
+        ammo.innerHTML='<div>'+('<i></i>'.repeat(capacity))+'</div><span>'+text+'</span>'
+        ammo.querySelectorAll('i').forEach((pip,j)=>{
+          pip.style.setProperty('--fill',(p.reload?1-p.reload/reload:Number(j<count))*100+'%')
+        })
+      }
+    }
   }
 }
 

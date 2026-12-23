@@ -18,6 +18,8 @@ const aims={
   Club:[19,-68, 52,-128, 73,-168, -33,-99, 137,-119, -69,0, 81,0, .31],
   Spear:[28,-66, 70,-117, 94,-159, 66,-119, 162,-132, -70,0, 103,0, -.03],
   Greatsword:[26,-60, 67,-108, 90,-150, 123,-81, 142,-94, -71,0, 100,0, .56],
+  Scythe:[25,-68, 59,-131, 78,-172, 91,-144, 150,-137, -79,0, 97,0, .04],
+  'Dual swords':[22,-73, 47,-140, 61,-185, 109,-127, 145,-153, -66,0, 83,0, .23],
   Shield:[16,-73, 47,-133, 60,-170, 21,-114, 127,-136, -71,0, 88,0, -1.45],
   Bow:[1,-91, 6,-157, 19,-203, 47,-153, 104,-149, -68,0, 70,0, 0],
   Pistol:[-4,-84, 6,-147, 19,-194, 75,-152, 103,-160, -74,0, 71,0, -.14]
@@ -31,7 +33,23 @@ const prep={
   Spear:[-28,-74, -50,-131, -44,-181, -107,-108, 21,-139, -95,0, 43,0, -.24],
   Pistol:[9,-84, 19,-149, 35,-194, 86,-143, 115,-149, -74,0, 71,0, 0],
   Bow:[0,-87, 0,-149, 15,-196, -30,-154, 99,-145, -68,0, 70,0, 0],
+  Scythe:[-28,-76, -44,-136, -35,-184, -28,-172, -64,-211, -86,0, 59,0, -2.65],
+  'Dual swords':[-20,-65, -14,-125, 3,-170, -73,-99, 2,-215, -72,0, 63,0, -2.38],
   Club:windup, Greatsword:windup, Shield:coil
+}
+// A high reaping arc and two counter-rotating slashes. At the damage
+// frame both sword tips pass through the same target, with one hit check.
+export const blades={
+  Scythe:{
+    sweep:.18,
+    mid:[-4,-87, 12,-153, 28,-197, 32,-167, 80,-224, -86,0, 78,0, -1.14],
+    finish:[29,-50, 66,-97, 90,-139, 62,-83, 109,-63, -87,0, 111,0, .95]
+  },
+  'Dual swords':{
+    sweep:.132,
+    mid:[3,-78, 18,-147, 31,-195, 53,-103, 82,-211, -74,0, 75,0, -.98],
+    finish:[24,-65, 49,-122, 69,-164, 137,-180, 94,-78, -72,0, 90,0, 1.07]
+  }
 }
 const fallen=[-44,-16, -110,-15, -157,-23, -171,-5, -83,-3, 54,0, 69,-1, .1]
 const win=[-4,-95, 0,-161, 5,-210, -37,-84, 38,-247, -61,0, 49,0, -1.2]
@@ -51,6 +69,8 @@ function keyframe(player,time,seed) {
   if(weapon==='Bow'||weapon==='Shield') k[14]=0
   if(weapon==='Pistol'||weapon==='Spear') k[14]=-.32
   if(weapon==='Greatsword') {k[6]=43;k[7]=-120;k[8]=64;k[9]=-132;k[14]=-1.27}
+  if(weapon==='Scythe') {k[6]=16;k[7]=-119;k[8]=52;k[9]=-158;k[14]=-.65}
+  if(weapon==='Dual swords') {k[6]=-48;k[7]=-116;k[14]=-.78}
   if(p.down) {
     const t=clamp(p.down/.52)
     return blend(recoil,fallen,ease(t))
@@ -67,6 +87,19 @@ function keyframe(player,time,seed) {
   if(attack) {
     const {t,wind,active,total,name}=attack
     const cock=prep[name], extension=aims[name]
+    const blade=blades[name]
+    if(blade) {
+      const start=wind-blade.sweep
+      if(t<start) return blend(k,cock,smooth(t/start))
+      if(t<wind) {
+        // Smooth acceleration through the middle pose without a kink in the tip path.
+        const u=((t-start)/blade.sweep)**1.25
+        return cock.map((v,i)=>mix(v,extension[i],u)+
+          4*u*(1-u)*(blade.mid[i]-(v+extension[i])*.5))
+      }
+      if(t<wind+active) return blend(extension,blade.finish,ease((t-wind)/active))
+      return blend(blade.finish,k,smooth((t-wind-active)/(total-wind-active)))
+    }
     const release=Math.min(wind*.48,.098)
     const windTime=name==='Bow'?.07:release
     if(t<wind-windTime) return blend(k,cock,smooth(t/(wind-windTime)))
@@ -110,7 +143,7 @@ export function skeleton(p,rig,time,seed=0,memory=null) {
     // Filter locomotion in world space, without delaying the instant of contact.
     const dt=time-(memory.time??-1)
     const respond=p.stun?52:p.attack||p.dash?66:p.guard?48:28
-    if(memory.pose && dt>=0 && dt<.15 && memory.facing===p.face) {
+    if(memory.pose && !blades[p.attack?.name] && dt>=0 && dt<.15 && memory.facing===p.face) {
       frame=blend(memory.pose,frame,1-Math.exp(-dt*respond))
     }
     memory.pose=frame
@@ -121,6 +154,18 @@ export function skeleton(p,rig,time,seed=0,memory=null) {
   const hip=xyz(0,0),shoulder=xyz(2,0),head=xyz(4,1)
   const neck=lerp(head,shoulder,.47).concat(0)
   const bones={head,neck:[neck,shoulder],spine:[shoulder,hip],angle:frame[14]}
+  if(rig.offhand) {
+    // Hold the rear blade outside the back leg. Delay the rising cut a
+    // fraction so its trail crosses the descending one at the impact.
+    bones.rearAngle=2.38
+    if(p.attack?.name==='Dual swords') {
+      const {t,wind,active,total}=p.attack
+      const sweep=blades['Dual swords'].sweep
+      bones.rearAngle=t<wind+active?
+        mix(2.38,-1.04,smooth((t-wind+sweep)/(.082+sweep))):
+        mix(-1.04,2.38,smooth((t-wind-active)/(total-wind-active)))
+    }
+  }
   for(const [i,key] of ['backArm','arm','backLeg','leg'].entries()) {
     const leg=i>1, depth=(i%2?1:-1)*(leg?23:31)
     const origin=leg?hip:shoulder
@@ -139,12 +184,13 @@ export function skeleton(p,rig,time,seed=0,memory=null) {
     if(leg && key==='backLeg' && !p.speed && !p.y && !p.down) middle[0]-=23
     bones[key]=[origin,middle,end]
   }
-  if(p.attack?.name==='Greatsword'||p.attack?.name==='Spear') {
-    const lead=bones.arm[2],spacing=p.attack.name==='Spear'?45:19
-    const grip=[lead[0]-spacing*Math.cos(frame[14]),lead[1]-spacing*Math.sin(frame[14]),16]
+  if(['Greatsword','Spear','Scythe'].includes(p.attack?.name)) {
+    const lead=bones.arm[2],spacing={Greatsword:19,Spear:45,Scythe:34}[p.attack.name]
+    const gripAngle=frame[14]+(rig.active?.shaftAngle||0)
+    const grip=[lead[0]-spacing*Math.cos(gripAngle),lead[1]-spacing*Math.sin(gripAngle),16]
     bones.backArm=[shoulder,ik(shoulder,grip,93,1,-14),grip]
   }
-  if(p.stats.weapon!=='Fists' && ['jab','cross','uppercut'].includes(p.attack?.name)) {
+  if(!rig.offhand && p.stats.weapon!=='Fists' && ['jab','cross','uppercut'].includes(p.attack?.name)) {
     // The non-striking hand holds the weapon during an unarmed combo.
     bones.pocket=p.attack.name==='cross'?'arm':'backArm'
   }
@@ -171,12 +217,13 @@ export function deform(binding,bones) {
 export function gearPoint(g,bones,rig,index) {
   const [x,y]=g.offsets[index]
   const armor=g.kind==='Armor', shield=g.kind==='Shield'
-  const stowed=!armor && g!==rig.active && !shield
+  const rear=g===rig.offhand
+  const stowed=!armor && !rear && g!==rig.active && !shield
   const origin=armor?lerp(...bones.spine,.4):stowed?bones.spine[0]:
-    shield&&g!==rig.active?bones.backArm[2]:bones[bones.pocket||'arm'][2]
+    rear||shield&&g!==rig.active?bones.backArm[2]:bones[bones.pocket||'arm'][2]
   const angle=armor?Math.atan2(bones.spine[1][1]-origin[1],bones.spine[1][0]-origin[0])-Math.PI/2:
-    shield||g.kind==='Bow'?0:stowed?-2.1:bones.pocket==='backArm'?-2.52:bones.angle
+    shield||g.kind==='Bow'?0:stowed?-2.1:rear?bones.rearAngle:bones.pocket==='backArm'?-2.52:bones.angle
   return [origin[0]+Math.cos(angle)*x-Math.sin(angle)*y,
-    origin[1]+Math.sin(angle)*x+Math.cos(angle)*y,stowed?-34:37]
+    origin[1]+Math.sin(angle)*x+Math.cos(angle)*y,stowed||rear?-34:37]
 }
 

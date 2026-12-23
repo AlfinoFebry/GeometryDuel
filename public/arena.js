@@ -1,5 +1,5 @@
 import {clamp,mix,lerp} from './ink.js'
-import {deform,skeleton,gearPoint,ease,smooth} from './motion.js'
+import {deform,skeleton,gearPoint,ease,smooth,blades} from './motion.js'
 
 export const colors=['#131318','#e0241c']
 const TAU=Math.PI*2
@@ -52,6 +52,51 @@ function splatter(c,[x,y],size,color,spikes) {
   c.restore()
 }
 
+// Sample the swing in pose time, including between network snapshots. Pause
+// with hit-stop and fade out before the blades return to their ready poses.
+function bladeTrails(c,p,rig,bones,map,team,scale) {
+  const {t,wind,active}=p.attack
+  const duration=rig.offhand ? .155 : .215
+  const start=Math.max(wind-blades[p.attack.name].sweep,t-duration)
+  const end=Math.min(t,wind+active)
+  if(end<=start) return
+  const poses=[]
+  for(let j=0;j<=22;j++) {
+    const at=mix(start,end,j/22)
+    const pose=j===22 && t===end?bones:
+      skeleton({...p,attack:{...p.attack,t:at}},rig,0)
+    poses.push({pose,age:(t-at)/duration})
+  }
+  for(const g of [rig.offhand,rig.active]) {
+    if(!g) continue
+    const edge=[],wash=[],bristles=[],glint=[]
+    for(const {pose,age} of poses) {
+      const tip=map(gearPoint(g,pose,rig,g.tip))
+      const hilt=map(pose[g===rig.offhand?'backArm':'arm'][2])
+      const taper=Math.sin(Math.PI*(1-age)*.73)*smooth(edge.length/8)
+      edge.push(tip)
+      wash.push(lerp(tip,hilt,taper*(rig.offhand ? .44 : .61)))
+      bristles.push(lerp(tip,hilt,-.065*taper))
+      glint.push(lerp(tip,hilt,.105*taper))
+    }
+    c.save()
+    const opacity=c.globalAlpha*clamp(1-(t-wind-active*.35)/duration)
+    c.globalAlpha=opacity*.33
+    c.beginPath()
+    for(const pt of [...edge,...wash.reverse()]) c.lineTo(...pt)
+    c.closePath()
+    c.fillStyle=team
+    c.fill()
+    c.globalAlpha=opacity
+    line(c,edge,team,scale*5)
+    line(c,glint,'#fffdf7',scale*2.4)
+    line(c,bristles.slice(3,-4),team,scale*1.4)
+    line(c,bristles.slice(-3),team,scale*1.1)
+    for(let j=3;j<18;j+=4) spot(c,lerp(edge[j],bristles[j],2.4),scale*j*.16,scale*j*.12,team)
+    c.restore()
+  }
+}
+
 export function fighter(c,player,rig,i,time,project,scale,progress,start,trail) {
   const p=player, team=colors[i], accent=colors[1-i]
   const bones=skeleton(p,rig,time,i,trail)
@@ -72,7 +117,11 @@ export function fighter(c,player,rig,i,time,project,scale,progress,start,trail) 
   c.globalAlpha=alpha*progress*.22
   spot(c,shade,111*scale/fade,10*scale/fade,team)
   spot(c,shade,84*scale/fade,5*scale/fade,team)
-  if(swing && swing.t<swing.wind+swing.active+.08 || p.dash) {
+  if(blades[a]) {
+    trail.length=0
+    c.globalAlpha=alpha*progress
+    bladeTrails(c,p,rig,bones,map,team,scale)
+  } else if(swing && swing.t<swing.wind+swing.active+.08 || p.dash) {
     if(!trail.length||trail[0].time!==time) trail.unshift({trace,time})
     trail.length=Math.min(trail.length,9)
     c.globalAlpha=alpha*.4
@@ -121,6 +170,9 @@ export function fighter(c,player,rig,i,time,project,scale,progress,start,trail) 
   }
   c.globalAlpha=alpha
   for(const g of rig.gear) {
+    if(g===rig.active && a==='Scythe') {
+      line(c,[hand,map(bones.backArm[2])],team,7.8*scale)
+    }
     const path=g.offsets.map((_,j)=>convert(gearPoint(g,bones,rig,j),g.points[j]))
     let offset=0
     for(const part of g.parts) {

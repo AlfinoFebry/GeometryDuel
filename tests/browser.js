@@ -1,5 +1,6 @@
 import {chromium} from 'playwright'
 import {duelServer} from '../server.js'
+import {dualExample,gearExamples} from '../public/ink.js'
 import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import assert from 'node:assert/strict'
@@ -138,7 +139,7 @@ async function desktop(){
   await p.click('#solo')
   await snap(p,'draw')
   await p.click('#equipmentHelp')
-  assert.equal(await p.locator('.gearExample').count(),7)
+  assert.equal(await p.locator('.gearExample').count(),9)
   await snap(p,'gear-guide')
   await p.click('#gearDone')
   await stroke(p,Array.from({length:32},(_,i)=>[300+36*Math.cos(i*2*Math.PI/31),87+37*Math.sin(i*2*Math.PI/31)]))
@@ -229,6 +230,44 @@ async function mobile() {
   await p.close()
   console.log('Touch sample fighter, preview, fight and resize passed')
 }
+async function weapons(){
+  const a=await open(1280,720),b=await open(390,844,true)
+  await a.click('#find')
+  await a.click('#waitMore')
+  await b.click('#find')
+  await a.click('#example')
+  const item=name=>gearExamples.find(([label])=>label===name)[2]
+  for(const [name,paths] of [['Scythe',[item('Scythe')]],['Dual swords',dualExample]]) {
+    for(const path of paths) await stroke(a,path)
+    assert.equal(await a.textContent('#equipment'),name)
+    await a.click('#testRig')
+    await a.waitForTimeout(2100)
+    await a.click('#testRig')
+    for(const path of paths) await a.click('#undo')
+  }
+  await stroke(a,item('Pistol'))
+  await b.click('#example')
+  await stroke(b,item('Bow'))
+  await a.click('#ready')
+  await b.click('#ready')
+  await a.waitForSelector('#fight')
+  for(const page of [a,b]) {
+    assert.equal(await page.textContent('#hud0 .ammo'),'4 / 4')
+    assert.equal(await page.textContent('#hud1 .ammo'),'3 / 3')
+  }
+  await a.keyboard.down('k')
+  await Promise.all([a,b].map(page=>page.waitForSelector('#hud0 .ammo span:text("Reload")',{timeout:9500})))
+  await a.keyboard.up('k')
+  await snap(b,'phone-reload')
+  await snap(a,'reload')
+  for(const page of [a,b]) {
+    await page.waitForSelector('#hud0 .ammo span:text("4 / 4")')
+    assert.equal(await page.textContent('#hud1 .ammo'),'3 / 3')
+  }
+  await a.close()
+  await b.close()
+  console.log('Both blade previews and synchronized ammo, reload and refill passed')
+}
 async function fallback(){
   const p=await open(1280,720)
   await p.click('#settings')
@@ -253,7 +292,7 @@ async function fallback(){
   console.log('Automatic CPU fallback, full 2-0 practice match and replay passed')
 }
 try{
-  const tests={desktop,mobile,multiplayer,fullDuel,fallback}
+  const tests={desktop,mobile,weapons,multiplayer,fullDuel,fallback}
   for(const test of (process.argv.length>2?process.argv.slice(2):Object.keys(tests)))await tests[test]()
   assert.deepEqual(errors,[])
 }finally{

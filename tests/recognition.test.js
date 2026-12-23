@@ -20,7 +20,7 @@ test('360 varied bodies bind near the drawn spine, wrists and ankles, including 
     const legs=[[230+jitter(28),380+jitter(22)],hip,[367+jitter(32),380+jitter(20)]]
     const figure=[circle(x,y,radius),[[x,y+radius],shoulder,hip],arms,legs]
     const paths=figure.map(points=>({points:sample(points,8).map(([x,y])=>[x+jitter(2),y+jitter(2)])}))
-    const item=gearExamples[i%8]
+    const item=gearExamples[i%(gearExamples.length+1)]
     if(item){
       const [x,y]=arms[2]
       paths.push({points:item[2].map(([a,b])=>item[0]==='Armor'?[a,b]:[a+x-400,b+y-217])})
@@ -35,7 +35,7 @@ test('360 varied bodies bind near the drawn spine, wrists and ankles, including 
   }
 })
 
-test('840 mirrored, scaled, reversed and jittered examples keep their item type',()=>{
+test('mirrored, scaled, reversed and jittered examples keep their item type',()=>{
   const jitter=generator(1141)
   for(const [name,,points] of gearExamples){
     for(let n=0;n<120;n++) {

@@ -4,7 +4,7 @@ export const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(hi, x))
 export const mix = (a,b,t) => a + (b-a)*t
 export const lerp = (a,b,t) => [mix(a[0],b[0],t),mix(a[1],b[1],t)]
 export const dist = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1])
-export const weapons = ['Fists','Club','Spear','Greatsword','Bow','Pistol','Shield','Armor']
+export const weapons = ['Fists','Club','Spear','Greatsword','Bow','Pistol','Shield','Armor','Scythe']
 export const types = ['Auto','Body','Gear',...weapons.slice(1)]
 export const hpBase = 80
 
@@ -63,11 +63,15 @@ export const gearExamples = [
   ['Club','A long line swings like a club.',[[400,217],[483,116]]],
   ['Spear','A pointed tip gives you a long thrust.',[[400,217],[480,107],[453,121],[480,107],[477,137]]],
   ['Greatsword','A wide blade swings slowly and hits hard.',[[400,217],[400,192],[389,192],[389,95],[400,76],[411,95],[411,192],[400,192]]],
-  ['Pistol','An L-shaped grip fires a fast shot.',[[400,235],[400,177],[499,177],[499,197],[422,197],[420,235],[400,235]]],
-  ['Bow','A curved bow fires a heavier arrow.',[[399,148],[426,166],[437,190],[439,212],[434,238],[422,260],[399,276],[399,148]]],
+  ['Scythe','Draw a long shaft, then hook the blade down for a sweeping cut.',[[400,217],[400,85],[433,80],[466,87],[492,104],[510,138],[482,116],[453,107],[400,108]]],
+  ['Pistol','Draw an L-shaped grip and barrel.',[[400,235],[400,177],[499,177],[499,197],[422,197],[420,235],[400,235]]],
+  ['Bow','Draw a curved bow with a straight string.',[[399,148],[426,166],[437,190],[439,212],[434,238],[422,260],[399,276],[399,148]]],
   ['Shield','A loop by a hand makes blocking stronger.',circle(403,216,49)],
   ['Armor','A chest plate adds 12 HP once.',[[256,166],[271,218],[300,237],[341,212],[346,164],[301,182],[256,166]]]
 ]
+// A pair is derived from two real sword strokes, never a single stroke tag.
+const sword=gearExamples.find(([name])=>name==='Greatsword')[2]
+export const dualExample=[sword,sword.map(([x,y])=>[W-x,y])]
 
 export function template() {
   return cleanDrawing([circle(300,88,38),[[300,126],[300,185],[300,248]],
@@ -277,6 +281,20 @@ function vertices(points,tolerance) {
   return [...vertices(points.slice(0,i+1),tolerance).slice(0,-1),...vertices(points.slice(i),tolerance)]
 }
 
+// Measure the bend relative to the shaft so either hand and tilted hooks work.
+function hookedBlade(base,joint,blade) {
+  const shaft=dist(base,joint)
+  if(shaft<25) return false
+  const tip=bestOf(blade,p=>Math.abs(projection(p,base,joint).h))
+  const {h,t}=projection(tip,base,joint)
+  const width=Math.abs(h)/shaft
+  if(width<.38 || width>1.35 || t<.2 || t>.94) return false
+  return blade.some(p=>{
+    const q=projection(p,base,joint)
+    return q.h/h>.23 && q.h/h<.85 && q.t>t+.12 && q.t>.84
+  })
+}
+
 // A deliberately small geometric vocabulary. Ambiguous items can be reassigned.
 export function classify(points) {
   if(points.length<2) return 'Club'
@@ -290,6 +308,12 @@ export function classify(points) {
   const width=Math.max(...along.map(p=>Math.abs(p.h)))/span
   const closed=dist(start,end)<span*.23
   const aspect=Math.min(b.h,b.w)/Math.max(b.h,b.w,1)
+  if(!closed && width>.22) {
+    const corners=vertices(points,span*.055)
+    for(const path of [corners,corners.slice().reverse()]) {
+      if(dist(path[0],path[1])>span*.5 && hookedBlade(path[0],path[1],points)) return 'Scythe'
+    }
+  }
   if(closed) {
     // A pistol silhouette typically has a deep inside corner where the
     // barrel meets the grip. A round shield has no such concavity.
@@ -324,8 +348,17 @@ function groupGear(equipment,root) {
   for(const e of equipment) {
     const b=bounds(e.points)
     const inferred=e.type==='Gear'||e.type==='Auto'
-    const kind=inferred ? !e.handLoop && dist(b.c,lerp(root.shoulder,root.hip,.4))<37 ? 'Armor' :
+    let kind=inferred ? !e.handLoop && dist(b.c,lerp(root.shoulder,root.hip,.4))<37 ? 'Armor' :
       classify(e.points) : e.type
+    if(inferred && kind==='Spear') {
+      // A crossguard near the wrist is a sword. A flared tip at the
+      // opposite end is a spearhead, even if the pen started at the tip.
+      const grip=bestOf(e.points,p=>-Math.min(dist(p,root.arm),dist(p,root.backArm)))
+      const tip=bestOf(e.points,p=>dist(p,grip))
+      const guard=e.points.map(p=>projection(p,grip,tip)).filter(v=>v.t<.34)
+      const min=dist(grip,tip)*.06
+      if(guard.some(v=>v.h>min) && guard.some(v=>v.h< -min)) kind='Greatsword'
+    }
     const prev=groups.at(-1)
     // A second stroke can be the string, blade guard, grip or tip. Keep
     // separate polylines so the pen-up never draws a connecting line.
@@ -339,11 +372,13 @@ function groupGear(equipment,root) {
       const ratio=bounds(detail).size/Math.max(1,bounds(main).size)
       const t=projection(bounds(detail).c,anchor,tip).t
       const adjacent=detail.some(a=>main.some(b=>dist(a,b)<11))
-      if(adjacent && (ratio<.67||prev.kind==='Bow'||kind==='Bow')) {
+      const hook=adjacent && t>.64 && (main===prevPoints?prev.kind:kind)==='Club' && hookedBlade(anchor,tip,detail)
+      if(adjacent && (hook||ratio<.67||prev.kind==='Bow'||kind==='Bow')) {
         const mainKind=main===prevPoints?prev.kind:kind
         let composite=mainKind
         if(!inferred) composite=kind
         else if(!prev.inferred) composite=prev.kind
+        else if(hook) composite='Scythe'
         else if(prev.kind==='Bow'||kind==='Bow') composite='Bow'
         else if(mainKind==='Club') {
           const joint=projection(bounds(detail).c,anchor,tip)
@@ -366,7 +401,17 @@ function fitGear(group,root) {
   const chest=lerp(root.shoulder,root.hip,.4)
   const anchor=kind==='Armor' ? chest : kind==='Shield'||kind==='Bow' ? b.c :
     bestOf(points,p=>-Math.min(dist(p,root.backArm),dist(p,root.arm)))
-  const tip=bestOf(points,p=>dist(p,anchor))
+  let tip=bestOf(points,p=>dist(p,anchor))
+  let shaft
+  if(kind==='Scythe') {
+    // The cutting point can be closer to the hand than the top of the shaft.
+    const shaftPath=bestOf(parts,part=>-Math.min(...part.points.map(p=>dist(p,anchor))))
+    const corners=vertices(shaftPath.points,b.size*.055)
+    if(dist(corners.at(-1),anchor)<dist(corners[0],anchor)) corners.reverse()
+    shaft=corners[1]
+    const blade=bestOf(points,p=>Math.abs(projection(p,anchor,shaft).h))
+    if(dist(blade,anchor)>dist(tip,anchor)*.55) tip=blade
+  }
   let angle=kind==='Shield'||kind==='Armor'?0:kind==='Bow'?(b.w>b.h?Math.PI*.5:0):Math.atan2(tip[1]-anchor[1],tip[0]-anchor[0])
   if(kind==='Pistol') {
     const corners=vertices(points,b.size*.07)
@@ -384,7 +429,10 @@ function fitGear(group,root) {
     const x=p[0]-anchor[0], y=p[1]-anchor[1]
     return [(x*Math.cos(angle)+y*Math.sin(angle))*scale,(y*Math.cos(angle)-x*Math.sin(angle))*scale]
   })
-  return {index:parts[0].index,parts,points,kind,offsets,extent:extent*scale}
+  const hand=dist(anchor,root.arm)<dist(anchor,root.backArm)?'arm':'backArm'
+  return {index:parts[0].index,parts,points,kind,offsets,extent:extent*scale,
+    shaftAngle:shaft?Math.atan2(shaft[1]-anchor[1],shaft[0]-anchor[0])-angle:0,
+    tip:points.indexOf(tip),hand:dist(anchor,root[hand])<40?hand:null}
 }
 
 export function rig(entries) {
@@ -398,12 +446,21 @@ export function rig(entries) {
     for(const k in base.scores) base.scores[k]=0
   }
   const gear=groupGear(base.equipment,base.root).map(g=>fitGear(g,base.root))
-  const active=gear.findLast(g=>g.kind!=='Armor' && g.kind!=='Shield') || gear.findLast(g=>g.kind==='Shield')
+  let active=gear.findLast(g=>g.kind!=='Armor' && g.kind!=='Shield') || gear.findLast(g=>g.kind==='Shield')
+  let offhand
+  if(active?.kind==='Greatsword' && active.hand && base.present.arm && base.present.backArm) {
+    const other=gear.findLast(g=>g.kind==='Greatsword' && g.hand && g.hand!==active.hand)
+    if(other) {
+      offhand=active.hand==='backArm'?active:other
+      if(active===offhand) active=other
+    }
+  }
   const shield=gear.some(g=>g.kind==='Shield')
   const armor=gear.some(g=>g.kind==='Armor')
-  const weapon=active?.kind||'Fists'
+  const weapon=offhand?'Dual swords':active?.kind||'Fists'
   const score=Object.values(base.scores).reduce((a,b)=>a+b,0)
   const hp=hpBase+score+(armor?12:0)
-  return {...base,gear,active,stats:{hp,score,weapon,shield,armor,extent:active?.extent||0}}
+  const extent=Math.max(active?.extent||0,offhand?.extent||0)
+  return {...base,gear,active,offhand,stats:{hp,score,weapon,shield,armor,extent}}
 }
 
