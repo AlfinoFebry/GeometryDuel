@@ -1,0 +1,9 @@
+node_modules/
+.test-output/
+playwright-report/
+test-results/
+*.log
+.env
+.env.*
+!.env.example
+ink-duel.tar.gz

@@ -1,0 +1,80 @@
+# Ink Duel
+
+A playable browser experiment in bringing a six-stroke sketch to life. Plain JavaScript and Canvas draw the game. A local Node server pairs two players and simulates their match.
+
+[Watch a 17-second gameplay clip](demo/ink-duel.webm) from a CPU fight. The video is silent. The game has synthesized sound effects.
+
+## Start
+
+Use Node.js 22 or newer. From the project directory, run the following in PowerShell.
+
+```powershell
+npm.cmd ci
+npm.cmd start
+```
+
+Open [Ink Duel](http://127.0.0.1:4173). On macOS and Linux use `npm` in place of `npm.cmd`. The game server serves the installed fonts and all artwork locally. The default address is loopback. Set `PORT` or `HOST` in the environment before starting to change the listener.
+
+- **Practice vs CPU** starts an untimed drawing session. Set the CPU level, sound or camera motion in Settings.
+- **Find match** joins a real queue on this server. Open two windows and choose it in each. Click **Wait for a player** to disable the eight-second CPU fallback. The pencil beside the player name lets you change your name.
+- Two people can test with separate devices on a trusted network if the server listens on its local network address and both open that same address. This prototype has no accounts or moderation.
+
+## Run with Docker
+
+Run `docker compose up -d --build --wait` and open [the containerized game](http://127.0.0.1:4174). Run `node deploy/check.mjs http://127.0.0.1:4174` after installing the local Node dependencies to check the site and WebSocket. Stop the game with `docker compose down`.
+
+For public multiplayer, follow the [Ubuntu deployment guide](DEPLOY.md). It uses the existing host Nginx and a separate HTTPS site for `inkduel.alfino.dev`.
+
+## Try the drawing system
+
+1. Draw the head as a loop. Use a line down the middle for the spine, a single sweep for both arms, and two legs joined at the hip in one stroke. **Use example** fills in this four-stroke starting point. You can undo it.
+2. Draw a line near a hand. It should become a club. Spend the sixth stroke on an arrowhead near the far end to create a spear. Click the weapon name for more examples. **Edit stroke** lets you select any stroke by number and correct its meaning.
+3. Click **Preview moves** to watch the rig. Click the HP value to inspect the drawing score. Hit **Ready** when you like the result.
+4. Win two rounds. At 1–1, both players get three strokes to add gear before the deciding round. The original strokes stay locked. Draw armor over the chest or a shield by a hand.
+
+Multiplayer allows 90 seconds for the first drawing and 45 for upgrades. Both players can finish early. During drawing the server holds drafts privately. If time expires it uses the latest completed strokes, or the example fighter for a blank first drawing. Disconnecting ends the match.
+
+## Controls
+
+| Action | Keys |
+| --- | --- |
+| Move | A / D or left / right |
+| Jump | W or up |
+| Dash | Space |
+| Punch chain | J |
+| Weapon or heavy kick | K |
+| Guard | L or left Shift |
+| Pause CPU play or leave | Esc |
+| Undo / redo in the editor | Ctrl+Z / Ctrl+Y |
+
+Tap guard just before a melee strike to parry. Blocking consumes the thin guard bar. Let go to recover. Hold an attack to repeat it. A jump attack becomes a dive kick. Touch controls support simultaneous movement and attacks. A live match continues while the menu is open.
+
+A round lasts 60 seconds of combat time. A knockout wins immediately. Otherwise the higher remaining health percentage wins, with sudden death on a tie.
+
+## How it works
+
+- [ink.js](public/ink.js) resamples each line, looks for a head loop, estimates the body axis and extremities, and binds points to nearby bones. It checks for limbs meeting the spine and gives missing limbs light fallback lines. A complete, connected, balanced body earns up to 40 points over the 80 HP base. Armor adds 12 once. The score measures geometry.
+- Gear recognition uses line straightness, curvature, closure, corners, position and contact between strokes. A shaft and tip can share a grip. The latest offensive item powers K. Older weapons are stowed. Shield and armor bonuses coexist with an offensive weapon. Reach and visual scale are capped so a page-wide stroke cannot hit the whole arena.
+- [motion.js](public/motion.js) combines authored poses and inverse kinematics. The renderer moves the actual sampled ink along posed limbs. [arena.js](public/arena.js) projects those joints, the paper grid and ink effects through a perspective camera. This is a 2.5D fighter with movement on one fighting plane.
+- [combat.js](public/combat.js) advances fixed 60 Hz simulation steps. The server computes player stats and resolves live hits, round changes and upgrades. Browser clients interpolate positions. The same simulation runs locally for CPU practice. [sound.js](public/sound.js) synthesizes short effects with Web Audio.
+
+## Limits and next experiment
+
+The model expects an approximately upright, humanoid figure. Loops, overlapping marks, very unusual proportions and complicated weapons can bind to the wrong body part. A user correction changes a stroke's role. It cannot place an individual joint. The pose library and hit effects are a first playable pass. The match server is in memory and aimed at low-latency tests. It has no reconnection or rollback.
+
+A useful next playtest would collect consensual, anonymous example sketches and player corrections. Measure how often the first guess needs correction separately for heads, limbs and each item. Review motion at contact and recovery for those same sketches. That evidence can guide whether to improve the geometry rules, add draggable joints, or train a classifier.
+
+## Verify
+
+```powershell
+npm.cmd test
+npx.cmd playwright install chromium
+npm.cmd run test:browser
+```
+
+The recognition tests include 360 procedurally varied stick figures and 840 variations of the seven guide items. These are regression cases derived from the same examples used to tune the geometry rules. Accuracy on real players' drawings is still an open question.
+
+The browser checks use a separate local test server. They cover pointer and touch drawing, undo, preview, private matching, synchronized combat, a complete 2–1 match, disconnection and a 2–0 replay flow against the CPU. Screenshots go under `.test-output/`. Set `BROWSER_PATH` to an existing Chromium executable to use it instead of installing one.
+
+[Artwork notes and prompts](ARTWORK.md) cover the original title illustration, lettering and arena background. [Product brief](PRODUCT.md) records the scope. [Design notes](DESIGN.md) document the visual system.
+

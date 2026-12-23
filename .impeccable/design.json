@@ -1,0 +1,131 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T05:45:52Z",
+  "title": "Ink Duel design system",
+  "extensions": {
+    "colorMeta": {
+      "ink": {
+        "displayName": "Ink",
+        "role": "primary"
+      },
+      "red": {
+        "displayName": "Vermilion",
+        "role": "accent"
+      },
+      "sheet": {
+        "displayName": "Graph paper",
+        "role": "neutral"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Barlow Condensed 800 italic",
+        "purpose": "Game titles and results"
+      },
+      "note": {
+        "displayName": "Caveat",
+        "purpose": "Short handwritten tips"
+      },
+      "clock": {
+        "displayName": "Anton",
+        "purpose": "Timer"
+      },
+      "body": {
+        "displayName": "Nunito Sans",
+        "purpose": "Instructions and form fields"
+      }
+    },
+    "shadows": [
+      {
+        "name": "paper",
+        "value": "0 9px 29px #22180910",
+        "purpose": "Drawing board"
+      },
+      {
+        "name": "dialog",
+        "value": "0 12px 54px #23160634",
+        "purpose": "Overlay sheet"
+      }
+    ],
+    "motion": [
+      {
+        "name": "button",
+        "value": "color .16s, transform .16s",
+        "purpose": "Hover and press"
+      },
+      {
+        "name": "highlight",
+        "value": "900ms",
+        "purpose": "Identify an edited stroke"
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact",
+        "value": "900px"
+      },
+      {
+        "name": "touch",
+        "value": "860px"
+      },
+      {
+        "name": "phone-portrait",
+        "value": "700px"
+      },
+      {
+        "name": "short-landscape",
+        "value": "570px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Ready",
+      "kind": "button",
+      "refersTo": "button-brush",
+      "description": "Lock the drawing.",
+      "html": "<button class=\"brush\">Ready</button>",
+      "css": ".brush{position:relative;cursor:pointer;background:var(--ink,#151517);mask:var(--swatch,none) center/100% 100% no-repeat;color:white;font:italic 800 32px/1 Barlow,Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase;width:100%;min-height:70px;border:none;transition:background .18s,transform .16s}.brush:hover{background:var(--red,#df2019);transform:rotate(-1.8deg) scale(1.035)}.brush:focus-visible{background:var(--red,#df2019);text-decoration:underline}.brush:active{transform:scale(.95)}"
+    },
+    {
+      "name": "Player name",
+      "kind": "input",
+      "refersTo": "input-name",
+      "description": "Editable player identity.",
+      "html": "<input type=\"text\" value=\"Player 1\" maxlength=\"16\" aria-label=\"Player name\">",
+      "css": "input{box-sizing:border-box;background:#fffefb;color:var(--ink,#151517);font:700 18px Nunito,Arial,sans-serif;border:1.5px solid;border-radius:3px;padding:10px;height:46px;width:100%;caret-color:var(--red,#df2019)}input:hover{cursor:text}input:focus-visible{outline:3px solid var(--red,#df2019);outline-offset:5px}"
+    },
+    {
+      "name": "Keyboard hint",
+      "kind": "custom",
+      "refersTo": "keycap",
+      "description": "A single key and its action.",
+      "html": "<span><kbd>J</kbd> Punch</span>",
+      "css": "span{font:700 15px Nunito,Arial,sans-serif;color:var(--ink,#151517)}kbd{font:800 14px Nunito,sans-serif;border:1.5px solid;padding:4px 7px;min-width:29px;text-align:center;background:var(--sheet,#fbfaf6);border-radius:4px}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The sketchbook duel",
+    "overview": "The paper holds the player's drawing, then tilts into the arena. The original lines remain visible as the fighter moves. Two opposing inks identify each fighter when they trade sides.",
+    "keyCharacteristics": [
+      "Dry brush edges",
+      "Handwritten notes",
+      "Black and vermilion strokes"
+    ],
+    "rules": [
+      {
+        "name": "Team colors",
+        "body": "Keep each player's ink, health bar and round wins in the same color family.",
+        "section": "colors"
+      }
+    ],
+    "dos": [
+      "Reserve headroom for jumps.",
+      "Keep the drawing recognizable."
+    ],
+    "donts": [
+      "Avoid spray across controls.",
+      "Keep the tracing guide lighter than finished ink."
+    ]
+  }
+}
