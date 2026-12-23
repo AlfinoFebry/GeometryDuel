@@ -4,15 +4,18 @@ import {keys,bot,createFight,tick,step,ranged} from './combat.js'
 import {Arena} from './arena.js'
 import {Board} from './board.js'
 import * as sound from './sound.js'
+import {readSetting,saveSetting} from './storage.js'
+import {patch} from './patch.js'
 
 prepareUI()
 const arena=new Arena($('arena'))
 const board=new Board(entries=>send({type:'draft',entries}),ready)
 const modal=$('modal')
-let name=localStorage.getItem('name')||'Player 1'
-let difficulty=Number(localStorage.getItem('difficulty')??1)
-let reduced=localStorage.getItem('reduced')===null?matchMedia('(prefers-reduced-motion:reduce)').matches:
-  localStorage.getItem('reduced')==='yes'
+const savedName=readSetting('name')?.trim().slice(0,16)
+let name=savedName||'Player 1'
+let difficulty=Number(readSetting('difficulty')??1)
+const motionSetting=readSetting('reduced')
+let reduced=motionSetting===null?matchMedia('(prefers-reduced-motion:reduce)').matches:motionSetting==='yes'
 let scene='home',online=false,socket=null,me=0,names,deadline=0,initial
 let fight,rigs,cpu,accumulator=0,lastFrame=0,searchStarted=0,auto=true,mask=0,pulses=0
 let previousSnapshot,snapshotTime=0,lastHud=''
@@ -80,18 +83,47 @@ document.onfullscreenchange=()=>{
   $('expand').title=full?'Exit full screen':'Full screen'
   $('expand').setAttribute('aria-label',$('expand').title)
 }
-$('profile').onclick=()=>dialog('Player name',
-  '<form id="nameForm"><label>Your opponent sees this name<input id="newName" type="text" maxlength="16" required autocomplete="off"></label><button class="brush">Save name</button></form>',()=>{
-    $('newName').value=name
-    $('newName').select()
+function playerName(firstVisit=false) {
+  dialog(firstVisit?'Choose a name':'Player name',
+    '<form id="nameForm"><label for="newName">Your opponent will see this name.</label>'+
+    '<div class="nameField"><img src="/art/mark.svg" alt=""><input id="newName" type="text" placeholder="Player name" maxlength="16" required autocomplete="nickname" spellcheck="false" aria-describedby="nameHint"></div>'+
+    '<small id="nameHint">Up to 16 characters</small><button class="brush">Save name</button></form>',()=>{
+    const input=$('newName')
+    input.value=firstVisit?'':name
+    input.focus()
+    input.select()
+    input.oninput=()=>input.setCustomValidity('')
     $('nameForm').onsubmit=e=>{
       e.preventDefault()
-      name=$('newName').value.trim()||'Player 1'
-      localStorage.setItem('name',name)
+      const next=input.value.trim()
+      if(!next) {
+        input.setCustomValidity('Your name needs at least one visible character.')
+        input.reportValidity()
+        return
+      }
+      name=next
+      saveSetting('name',name)
       $('playerName').textContent=name
       modal.close()
     }
   })
+}
+$('profile').onclick=()=>playerName()
+
+function patchNotes() {
+  const changes=patch.changes.map(([item,detail])=>'<li><b>'+item+'</b> '+detail+'</li>').join('')
+  dialog('Patch notes','<p class="patchTitle">'+patch.title+'</p>'+
+    '<ul class="changes">'+changes+'</ul><button class="brush" id="notesDone">Got it</button>',()=>{
+    $('notesDone').onclick=()=>modal.close()
+    $('notesDone').focus({preventScroll:true})
+    saveSetting('seenPatch',patch.id)
+  })
+}
+$('patchNotes').onclick=patchNotes
+
+function showNewPatch() {
+  if(readSetting('seenPatch')!==patch.id) patchNotes()
+}
 
 const audioSettings='<label class="row">Sound effects<input id="audioToggle" type="checkbox"></label><label class="row">Reduce camera motion<input id="motion" type="checkbox"></label>'
 function configureAudio() {
@@ -100,14 +132,14 @@ function configureAudio() {
   $('motion').checked=reduced
   $('motion').onchange=()=>{
     reduced=$('motion').checked
-    localStorage.setItem('reduced',reduced?'yes':'no')
+    saveSetting('reduced',reduced?'yes':'no')
   }
 }
 $('settings').onclick=()=>dialog('Settings',
   '<label class="row">CPU difficulty<select id="difficulty"><option>Easy</option><option>Normal</option><option>Hard</option></select></label>'+audioSettings+
   '<button class="brush" id="closeSettings">Done</button>',()=>{
     $('difficulty').selectedIndex=difficulty
-    $('difficulty').onchange=()=>{difficulty=$('difficulty').selectedIndex;localStorage.setItem('difficulty',difficulty)}
+    $('difficulty').onchange=()=>{difficulty=$('difficulty').selectedIndex;saveSetting('difficulty',difficulty)}
     configureAudio()
     $('closeSettings').onclick=()=>modal.close()
   })
@@ -356,6 +388,11 @@ function loop(t) {
     }
   }
   requestAnimationFrame(loop)
+}
+if(savedName) showNewPatch()
+else {
+  modal.addEventListener('close',showNewPatch,{once:true})
+  playerName(true)
 }
 requestAnimationFrame(loop)
 

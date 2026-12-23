@@ -4,6 +4,12 @@ A playable browser experiment in bringing a six-stroke sketch to life. Plain Jav
 
 [Watch a 17-second gameplay clip](demo/ink-duel.webm) from a CPU fight. The video is silent. The game has synthesized sound effects.
 
+## Player names and patch notes
+
+On first visit, enter a name of up to 16 characters. Closing the prompt without saving uses **Player 1** for this visit. Click the pencil on the home screen to rename yourself.
+
+The latest notes appear once per patch and can be reopened with **Patch notes** beside **How to play**. For a new release, give [public/patch.js](public/patch.js) a new unique `id` and update its title and changes. Keep the ID unchanged for copy edits. The browser remembers the name and last seen patch separately, using session storage if persistent storage is blocked.
+
 ## Weapon moves
 
 [Watch the scythe and dual swords in motion](demo/blades.webm), including a slow-motion replay. Try them with **Use example** and **Preview moves**, then press **K** or **Power** in a fight.

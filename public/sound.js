@@ -1,8 +1,10 @@
+import {readSetting,saveSetting} from './storage.js'
+
 let ctx,noise
-export let muted=localStorage.getItem('muted')==='yes'
+export let muted=readSetting('muted')==='yes'
 export function toggle() {
   muted=!muted
-  localStorage.setItem('muted',muted?'yes':'no')
+  saveSetting('muted',muted?'yes':'no')
 }
 export function unlock() {
   if(muted || !window.AudioContext) return

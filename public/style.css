@@ -64,6 +64,8 @@ h3{font-size:26px}
 .plain{font-size:22px;min-height:40px;position:relative;isolation:isolate}
 .under:after{inset:auto -3px 0 -2px;height:3px;rotate:-1deg}
 .menu .plain{font-size:clamp(20px,min(1.8vw,3.15vh),39px);height:min(4vw,6vh);margin-top:1vh}
+.menuLinks{display:flex;gap:clamp(18px,2vw,40px);justify-content:center}
+.menuLinks .plain{font-size:clamp(17px,min(1.55vw,2.9vh),35px)}
 .brush i,.outline i{font-size:1.02em}
 .plain i{font-size:.93em}
 @media(hover:hover){
@@ -184,6 +186,16 @@ dialog input[type=text]{width:100%;margin-top:10px;font-size:18px;height:46px;pa
 dialog .bindings{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 dialog b{font-weight:950}
 dialog small{font-size:14px;color:#5a5857}
+.nameField{position:relative;margin:15px 0 8px}
+.nameField img{position:absolute;left:9px;top:7px;width:44px;height:39px;pointer-events:none}
+.nameField input[type=text]{margin:0;height:54px;padding-left:60px;font-weight:800}
+.nameField input:focus-visible{outline-width:2px;outline-offset:2px}
+#nameHint{display:block;text-align:right}
+#nameForm .brush{margin-top:20px}
+dialog .patchTitle{font:var(--note);font-size:30px;color:var(--red);transform:rotate(-2deg);width:fit-content;margin:-14px 0 14px}
+.changes{padding:0;margin:0;list-style:none;line-height:1.45}
+.changes li{padding:11px 0;border-top:var(--rule);text-wrap:pretty}
+.changes b{font:var(--display);font-size:1.22em;text-transform:uppercase;margin-right:.25em}
 
 @media(max-aspect-ratio: 6/5) and (min-width:701px){
   .menu h1{width:55vw}
@@ -219,7 +231,7 @@ dialog small{font-size:14px;color:#5a5857}
   .menu nav{position:absolute;top:56%;gap:1.65vh;margin:0;width:min(62vw,33vh)}
   .menu .primary{font-size:clamp(24px,3.45vh,34px);height:8vh;min-height:44px}
   .menu .outline{font-size:clamp(18px,2.65vh,27px);height:7vh;min-height:42px}
-  .menu .plain{height:5vh;min-height:32px;margin-top:.3vh;font-size:clamp(18px,2.65vh,25px)}
+  .menu .plain{height:5vh;min-height:38px;margin-top:.3vh;font-size:clamp(16px,min(4.8vw,2.65vh),23px)}
   .searching,.outcome{max-width:95vw;justify-content:flex-start;top:13%;gap:15px}
   .searching img{display:none}
   #search .duelist,#result .duelist{top:36%}
@@ -263,6 +275,12 @@ dialog small{font-size:14px;color:#5a5857}
   dialog h2{font-size:34px}
 }
 @media(max-height:570px) and (orientation:landscape){
+  dialog:has(.changes){width:min(680px,92vw)}
+  dialog:has(.changes) .dialogInner{padding:16px 24px}
+  dialog:has(.changes) h2{font-size:32px;margin-bottom:9px}
+  .changes li{padding:7px 0;font-size:15px}
+  dialog .patchTitle{font-size:24px;position:absolute;top:20px;left:201px;margin:0}
+  dialog #notesDone{min-height:44px;width:54%;margin-top:8px;font-size:21px}
   .menu{padding:0}
   .menu h1{width:min(40vw,62vh)}
   .menu nav{margin-top:4vh;width:clamp(175px,30vw,270px);gap:1.5vh}

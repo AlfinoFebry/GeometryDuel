@@ -1,6 +1,7 @@
 import {chromium} from 'playwright'
 import {duelServer} from '../server.js'
 import {dualExample,gearExamples} from '../public/ink.js'
+import {patch} from '../public/patch.js'
 import {existsSync} from 'node:fs'
 import {homedir} from 'node:os'
 import assert from 'node:assert/strict'
@@ -12,13 +13,18 @@ const server=duelServer()
 await new Promise(r=>server.listen(0,'127.0.0.1',r))
 const base='http://127.0.0.1:'+server.address().port
 const errors=[]
-async function open(width=1366,height=768,touch=false) {
+async function open(width=1366,height=768,touch=false,firstVisit=false) {
   const page=await browser.newPage({viewport:{width,height},hasTouch:touch})
   page.setDefaultTimeout(6500)
   page.on('pageerror',e=>{console.error(e);errors.push(e)})
   page.on('response',r=>{if (r.status()>=400) errors.push(r.url()+' '+r.status())})
   await page.goto(base)
   await page.evaluate(()=>document.fonts.ready)
+  if(!firstVisit) {
+    await page.fill('#newName','Player 1')
+    await page.press('#newName','Enter')
+    await page.click('#notesDone')
+  }
   return page
 }
 async function snap(page,label) {
@@ -31,6 +37,70 @@ async function stroke(page,pts) {
   await page.mouse.down()
   for(const p of pts.slice(1)) await page.mouse.move(...to(p))
   await page.mouse.up()
+}
+async function onboarding(){
+  for(const touch of [false,true]) {
+    const p=touch?await open(390,844,true,true):await open(1366,768,false,true)
+    const prefix=touch?'phone-':'desktop-'
+    await p.waitForSelector('#newName')
+    assert.equal(await p.evaluate(()=>document.activeElement.id),'newName')
+    assert.equal(await p.inputValue('#newName'),'')
+    await snap(p,prefix+'welcome')
+    await p.fill('#newName','   ')
+    await p.press('#newName','Enter')
+    assert.equal(await p.isVisible('#newName'),true)
+    assert.equal(await p.evaluate(()=>localStorage.getItem('name')),null)
+    await p.fill('#newName','  Echo  ')
+    if(touch) await p.tap('#nameForm button')
+    else await p.press('#newName','Enter')
+    await p.waitForSelector('#notesDone')
+    assert.equal(await p.textContent('#playerName'),'Echo')
+    assert.equal(await p.evaluate(()=>localStorage.getItem('seenPatch')),patch.id)
+    await snap(p,prefix+'notes')
+    await p.click('#notesDone')
+    await p.reload()
+    assert.ok(await p.isHidden('#modal'))
+    assert.equal(await p.textContent('#playerName'),'Echo')
+    await p.evaluate(()=>document.fonts.ready)
+    await snap(p,prefix+'menu')
+    await p.click('#patchNotes')
+    await p.waitForSelector('#notesDone')
+    await p.keyboard.press('Escape')
+    await p.waitForSelector('#modal',{state:'hidden'})
+    await p.evaluate(()=>localStorage.setItem('seenPatch','older-patch'))
+    await p.reload()
+    await p.waitForSelector('#notesDone')
+    await p.click('#close')
+    await p.reload()
+    assert.ok(await p.isHidden('#modal'))
+    await p.evaluate(()=>localStorage.removeItem('name'))
+    await p.reload()
+    await p.waitForSelector('#newName')
+    await p.click('#close')
+    await p.waitForSelector('#modal',{state:'hidden'})
+    await p.evaluate(()=>sessionStorage.setItem('name','Swift'))
+    await p.reload()
+    assert.ok(await p.isHidden('#modal'))
+    assert.equal(await p.textContent('#playerName'),'Swift')
+    await p.close()
+  }
+  const p=await open(844,390,true,true)
+  await p.addInitScript(()=>{
+    for(const key of ['localStorage','sessionStorage']) {
+      Object.defineProperty(window,key,{get(){throw new DOMException('Storage blocked','SecurityError')}})
+    }
+  })
+  await p.reload()
+  await p.fill('#newName','Quill')
+  await p.press('#newName','Enter')
+  await p.waitForSelector('#notesDone')
+  await snap(p,'landscape-notes')
+  await p.click('#notesDone')
+  await snap(p,'landscape-menu')
+  await p.click('#solo')
+  await p.waitForSelector('#studio')
+  await p.close()
+  console.log('Name, storage fallback, patch version, replay and blocked storage passed')
 }
 async function multiplayer(){
   const a=await open(1200,800),b=await open(1024,680)
@@ -292,7 +362,7 @@ async function fallback(){
   console.log('Automatic CPU fallback, full 2-0 practice match and replay passed')
 }
 try{
-  const tests={desktop,mobile,weapons,multiplayer,fullDuel,fallback}
+  const tests={onboarding,desktop,mobile,weapons,multiplayer,fullDuel,fallback}
   for(const test of (process.argv.length>2?process.argv.slice(2):Object.keys(tests)))await tests[test]()
   assert.deepEqual(errors,[])
 }finally{
